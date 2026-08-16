@@ -7033,8 +7033,19 @@ staticx int nifti_moco_wrap(nifti_image *nim, int *pac, int argc, char *argv[],
 #ifdef DT32
 	int ac = *pac;
 	const char *par = NULL, *ref_file = NULL;
-	int ref_vol = 0, seen_par = 0, seen_ref = 0, rel = 0;
+	int ref_vol = 0, seen_par = 0, seen_ref = 0, rel = 0, bin_out = 0;
 	while (ac < argc) {
+		if (!strcmp(argv[ac], "-bin")) {
+			/* A modifier, not a file: it adds a float64 companion beside whichever parameter file
+			   this run writes, so it needs no path of its own. */
+			if (bin_out) {
+				printfx("-moco -bin given more than once\n");
+				return 1;
+			}
+			bin_out = 1;
+			ac += 1;
+			continue;
+		}
 		if (!strcmp(argv[ac], "-relative")) {
 			/* A FLAG, not a path: -relative produces no image, so the trailing positional that
 			   niimath would otherwise write the corrected series to is its parameter file. */
@@ -7111,20 +7122,32 @@ staticx int nifti_moco_wrap(nifti_image *nim, int *pac, int argc, char *argv[],
 		if (n < 3 || strcmp(fout + n - 3, ".1D")) {
 			printfx("-moco -relative measures motion and writes no image, so the output name is its "
 			        "parameter file and must end in '.1D' (got '%s')\n", fout ? fout : "");
+			/* The commonest way to land here: options written AFTER the parameter file, which puts
+			   an option in the trailing slot niimath reserves for the output name. */
+			if (n > 0 && fout[0] == '-')
+				printfx("       '%s' looks like an option; with -relative the '.1D' name is the "
+				        "trailing argument, so put any other options before it\n", fout);
 			return 1;
 		}
 		*no_image_out = 1;   /* suppress the image write for the whole run */
-		return nii_moco_relative(nim, fout);
+		return nii_moco_relative(nim, fout, bin_out);
+	}
+	/* -bin qualifies a parameter file; with neither -1Dfile nor -relative there is nothing for it
+	   to accompany, so say so rather than accepting a flag that does nothing. */
+	if (bin_out && !par) {
+		printfx("-moco -bin writes a float64 companion beside the parameter file, so it needs "
+		        "-1Dfile <p.1D> (or -relative)\n");
+		return 1;
 	}
 	/* Header-only rejection of an oversized reference, before its payload is read. */
 	if (ref_file && nii_reject_oversize_aux(ref_file, "moco reference")) return 1;
-	return nii_moco(nim, par, ref_vol, ref_file);
+	return nii_moco(nim, par, ref_vol, ref_file, bin_out);
 #else
 	(void)nim;
 	(void)fout; (void)no_image_out;
 	int ac = *pac;
 	while (ac < argc) {
-		if (!strcmp(argv[ac], "-relative")) { ac += 1; continue; }
+		if (!strcmp(argv[ac], "-relative") || !strcmp(argv[ac], "-bin")) { ac += 1; continue; }
 		if (ac + 1 < argc && (!strcmp(argv[ac], "-1Dfile") || !strcmp(argv[ac], "-ref"))) { ac += 2; continue; }
 		break;
 	}

@@ -2454,6 +2454,34 @@ def exercise_moco(exe: str, tmp: Path, help_text: str) -> None:
     if run_niimath(exe, [str(src_path), "-moco", "-ref", "0", "-ref", "1", str(tmp / "moco_bad7.nii")]).returncode == 0:
         raise AssertionError("-moco accepted -ref twice")
 
+    # ---- -bin: float64 companion beside an ordinary -1Dfile -----------------------------------
+    # The text layout is AFNI's and frozen at %8.4f, so the companion is the only way to recover
+    # the unrounded parameters: check it agrees with the text to the text's precision AND that it
+    # is actually carrying more than the text does.
+    bin_par = tmp / "moco_bin.1D"
+    require_success(
+        run_niimath(exe, [str(src_path), "-moco", "-1Dfile", str(bin_par), "-bin", str(tmp / "moco_bin.nii")]),
+        "-moco -1Dfile -bin",
+    )
+    if moco_rows(bin_par) != rows:
+        raise AssertionError("-moco -bin changed the -1Dfile text output")
+    bin_raw = Path(str(bin_par) + ".bin").read_bytes()
+    if len(bin_raw) != nt * 6 * 8:
+        raise AssertionError("-moco -bin: companion is %d bytes, expected %d" % (len(bin_raw), nt * 6 * 8))
+    bin_vals = struct.unpack("<%dd" % (nt * 6), bin_raw)
+    for t in range(nt):
+        for k in range(6):
+            if abs(bin_vals[t * 6 + k] - rows[t][k]) > 5e-5:   # the text is rounded to 1e-4
+                raise AssertionError(
+                    "-moco -bin: companion disagrees with the text at row %d column %d: %r vs %r"
+                    % (t, k, bin_vals[t * 6 + k], rows[t][k])
+                )
+    if all(v == float("%.4f" % v) for v in bin_vals):
+        raise AssertionError("-moco -bin: companion carries no more precision than the %8.4f text")
+    # without -1Dfile there is no parameter file for -bin to accompany
+    if run_niimath(exe, [str(src_path), "-moco", "-bin", str(tmp / "moco_bad9.nii")]).returncode == 0:
+        raise AssertionError("-moco accepted -bin with no parameter file")
+
     # ---- -relative: volume-to-previous measurement pass ---------------------------------------
     # Its own fixture, deeper along k than the one above and displaced by a single voxel. -relative
     # makes a DISPLACED volume the base of the next pair, and a displaced base is only a rigid
@@ -2505,10 +2533,20 @@ def exercise_moco(exe: str, tmp: Path, help_text: str) -> None:
             if "." not in body or len(body.split(".")[1]) != 8:
                 raise AssertionError("-moco -relative: field %d is not %%12.8f: %r" % (f, row))
             float(body)
-    # the float64 companion: nt*6 raw little-endian doubles, row-major, no header
+    # the float64 companion is OPT-IN, for both modes, via -bin
     rel_bin = Path(str(rel_par) + ".bin")
+    if rel_bin.exists():
+        raise AssertionError("-moco -relative wrote a .bin without -bin; the companion is opt-in")
+    rel_bin_par = tmp / "moco_relbin.1D"
+    require_success(
+        run_niimath(exe, [str(rel_src), "-moco", "-relative", "-bin", str(rel_bin_par)]),
+        "-moco -relative -bin",
+    )
+    if moco_rows(rel_bin_par) != rrel:
+        raise AssertionError("-moco -bin changed the text output")
+    rel_bin = Path(str(rel_bin_par) + ".bin")
     if not rel_bin.exists():
-        raise AssertionError("-moco -relative did not write the .bin companion")
+        raise AssertionError("-moco -relative -bin did not write the .bin companion")
     raw = rel_bin.read_bytes()
     if len(raw) != nt * 6 * 8:
         raise AssertionError("-moco -relative: .bin is %d bytes, expected %d" % (len(raw), nt * 6 * 8))
@@ -2532,6 +2570,7 @@ def exercise_moco(exe: str, tmp: Path, help_text: str) -> None:
         (["-ref", "1"], "moco_rel_z.1D", "-ref"),
         (["-1Dfile", str(tmp / "moco_rel_x.1D")], "moco_rel_z.1D", "-1Dfile"),
         (["-relative"], "moco_rel_z.1D", "a repeated -relative"),
+        (["-bin", "-bin"], "moco_rel_z.1D", "a repeated -bin"),
         ([], "moco_bad8.nii", "an image output name"),
     ):
         if run_niimath(

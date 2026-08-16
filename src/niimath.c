@@ -408,7 +408,9 @@ int show_help( void ) {
 	printf("                            -relative measures each volume against the PREVIOUS one instead (QC):\n");
 	printf("                            nothing is registered and NO image is written, so the output name is the\n");
 	printf("                            parameter file itself and must end in '.1D' (niimath bold -moco -relative rel.1D);\n");
-	printf("                            written at %%12.8f, plus a float64 companion at <out>.bin (nt*6 doubles, row-major)\n");
+	printf("                            written at %%12.8f (the -1Dfile layout stays %%8.4f)\n");
+	printf("                            -bin adds a float64 companion beside the parameter file: <p.1D>.bin,\n");
+	printf("                            nt*6 raw little-endian doubles, row-major, no header\n");
 	printf("                            the parameter filename must end in '.1D'\n");
 	printf("                            (degrees CCW about I-S, R-L, A-P; mm toward Superior, Left, Posterior)\n");
 #else

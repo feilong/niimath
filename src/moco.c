@@ -990,7 +990,8 @@ static int moco_fit_one(const float *base, const float *mov, const moco_geom *g,
 }
 
 // ------------------------------------------------------------------ entry point
-int nii_moco(nifti_image *nim, const char *par_path, int ref_vol, const char *ref_file) {
+int nii_moco(nifti_image *nim, const char *par_path, int ref_vol, const char *ref_file,
+             int par_binary) {
 	moco_geom g;
 	size_t nvol;
 	double vmm[3], step[6];
@@ -1161,7 +1162,7 @@ int nii_moco(nifti_image *nim, const char *par_path, int ref_vol, const char *re
 		        "non-finite voxel or an empty frame is the usual cause.\n",
 		        nfit_failed, (long long)(nt - (base_idx >= 0 ? 1 : 0)), first_failed);
 	}
-	if (par_path && moco_write_par(par_path, par, nt, MOCO_PAR_FMT, 0)) {
+	if (par_path && moco_write_par(par_path, par, nt, MOCO_PAR_FMT, par_binary)) {
 		rc = 1;
 		goto done;
 	}
@@ -1177,7 +1178,7 @@ done:
 }
 
 // ------------------------------------------------------------------ -relative (QC) entry point
-int nii_moco_relative(nifti_image *nim, const char *rel_path) {
+int nii_moco_relative(nifti_image *nim, const char *rel_path, int par_binary) {
 	moco_geom g;
 	size_t nvol;
 	double vmm[3], step[6];
@@ -1299,7 +1300,7 @@ int nii_moco_relative(nifti_image *nim, const char *rel_path) {
 	}
 	/* The image is deliberately untouched: -relative is a measurement pass, so `nim` passes through
 	   to niimath's output stage exactly as it arrived. */
-	if (!rc && moco_write_par(rel_path, par, nt, MOCO_REL_FMT, 1)) rc = 1;
+	if (!rc && moco_write_par(rel_path, par, nt, MOCO_REL_FMT, par_binary)) rc = 1;
 	free(par);
 	return rc;
 }

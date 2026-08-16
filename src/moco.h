@@ -27,6 +27,14 @@ extern "C" {
 // must supply a path ending in `.1D`; that is enforced at parse time so the parameter file can
 // never name a supported NIfTI output and be silently replaced by the image writer.
 //
+// `par_binary` (the CLI's `-bin`) additionally writes `par_path` + ".bin": the same numbers as
+// nt*6 raw LITTLE-ENDIAN float64, row-major, no header, so a reader is
+// np.fromfile(path + ".bin").reshape(-1, 6).  The doubles are serialized byte by byte rather than
+// fwrite'ing the array, so the format is one documented byte order on every platform.  It carries
+// the unrounded parameters, which the frozen %8.4f text layout cannot.  Text and binary are
+// written and closed before either is renamed, so a write failure publishes neither; only a
+// failure BETWEEN the two renames can leave the text file without its companion.
+//
 // The reference is chosen by exactly one of:
 //   * `ref_vol` >= 0 with `ref_file` NULL -- sub-brick `ref_vol` of the input series (0 is the
 //     historical default).  That sub-brick is copied through unchanged and its parameter row is
@@ -50,7 +58,8 @@ extern "C" {
 //     parameter file with no image.  Aliasing `par_path` with the input or the output image is
 //     rejected at parse time.
 // Returns 0 on success, non-zero on failure.
-int nii_moco(nifti_image *nim, const char *par_path, int ref_vol, const char *ref_file);
+int nii_moco(nifti_image *nim, const char *par_path, int ref_vol, const char *ref_file,
+             int par_binary);
 
 // -moco -relative: MEASUREMENT ONLY.  Fits every sub-brick t (1..nt-1) onto sub-brick t-1 and
 // writes those parameters; `nim` is NOT modified and NO image is written -- on the command line
@@ -60,19 +69,15 @@ int nii_moco(nifti_image *nim, const char *par_path, int ref_vol, const char *re
 // the loop is parallel and thread-count invariant) and makes the numbers raw frame-to-frame motion
 // rather than residual drift after correction.  Row 0 is all zeros: volume 0 has no predecessor.
 //
-// Two files are published, both through exclusive sibling temporaries renamed on success:
-//   * `path` -- text, nt rows of six %12.8f fields (roll pitch yaw dS dL dP), the same convention
-//     and column order as -1Dfile but at the precision the estimator actually carries;
-//   * `path` + ".bin" -- the same numbers as nt*6 raw little-endian float64, row-major, no header,
-//     so a reader is np.fromfile(path + ".bin").reshape(-1, 6).
-// Neither is published if writing fails; only a failure BETWEEN the two renames can leave the text
-// file without its companion.  Because the estimator is shared with nii_moco (moco_base_setup +
-// moco_fit_one), the two modes cannot drift apart.
+// The text file holds nt rows of six %12.8f fields (roll pitch yaw dS dL dP), the same convention
+// and column order as -1Dfile but at the precision the estimator actually carries.  `par_binary`
+// adds the same float64 companion described for nii_moco.  Because the estimator is shared with
+// nii_moco (moco_base_setup + moco_fit_one), the two modes cannot drift apart.
 //
 // Rebuilding the weight, the six derivative images and the normal equations for every pair makes
 // this roughly an order of magnitude more work per volume than the ordinary mode.
 // Returns 0 on success, non-zero on failure.
-int nii_moco_relative(nifti_image *nim, const char *rel_path);
+int nii_moco_relative(nifti_image *nim, const char *rel_path, int par_binary);
 
 #ifdef __cplusplus
 }
